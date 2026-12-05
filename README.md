@@ -9,15 +9,13 @@
 - 蓝牙耳机连接后显示弹窗，支持顶部简洁样式、底部大图样式和自动切换。自动模式在桌面显示底部样式，在其他应用内显示顶部样式。
 - 可为不同耳机设置自定义名称和图片，图片在底部样式中显示。
 - 普通蓝牙耳机使用 Android 系统上报的电量；兼容的 Samsung Galaxy Buds 可分别显示左耳、右耳和充电盒（Case）电量。
-
+- 为三星耳机专门优化，可以获取左右耳及耳机仓电量
 ## 安装与使用
 
 1. 确认手机运行 Android 12 或更高版本，且 LSPosed 已正常工作。
 2. 从 [GitHub Releases](https://github.com/iambaolong/origin-tws-bridge/releases) 下载并安装 `app-release.apk`。
 3. 在 LSPosed 中启用 **Origin TWS Bridge**，并勾选 **蓝牙**（`com.android.bluetooth`）作用域。首次启用后建议重启手机，让模块在蓝牙进程中加载。
 4. 打开 Origin TWS Bridge 选择弹窗样式，然后断开并重新连接耳机以触发弹窗。
-
-耳机电量取决于设备实际提供的数据。Galaxy Buds 的充电盒电量只在本次弹窗收到有效的在盒数据后显示，不会沿用上次的读数。如果没有弹窗，请先检查模块和作用域是否已启用，再查看应用内日志。
 
 ## 从源码构建
 
