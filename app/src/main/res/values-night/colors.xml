@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="window_bg">#FF141416</color>
+    <color name="text_primary">#FFFFFFFF</color>
+    <color name="text_hint">#FFFFFFFF</color>
+    <color name="card_bg">#14FFFFFF</color>
+</resources>
