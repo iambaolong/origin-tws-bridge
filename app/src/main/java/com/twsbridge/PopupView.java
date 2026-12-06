@@ -349,6 +349,7 @@ final class PopupView {
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             levelParams.topMargin = dp(context, 10);
             card.addView(levelRow, levelParams);
+            alignBatteryIcon(batteryIcon, levelView);
 
             lp = new WindowManager.LayoutParams(
                     Math.min(dp(context, 420), screenWidth - dp(context, 32)),
@@ -686,6 +687,26 @@ final class PopupView {
         batteryIconView.setImageDrawable(batteryDrawable(batteryIconView.getContext(),
                 batteryView.getCurrentTextColor(), level));
         batteryIconView.setVisibility(View.VISIBLE);
+    }
+
+    /** 字体上方留白多于下方，按控件居中会让图标偏高，这里按数字墨迹中心校正。 */
+    private static void alignBatteryIcon(final ImageView icon, final TextView text) {
+        text.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                       int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                int height = text.getHeight();
+                int baseline = text.getBaseline();
+                if (height <= 0 || baseline < 0) {
+                    return;
+                }
+                text.removeOnLayoutChangeListener(this);
+                Rect ink = new Rect();
+                text.getPaint().getTextBounds("0", 0, 1, ink);
+                float inkCenter = baseline + (ink.top + ink.bottom) / 2f;
+                icon.setTranslationY(inkCenter - height / 2f);
+            }
+        });
     }
 
     /** 运行在蓝牙进程，拿不到本模块的资源，因此电池图标直接用 Canvas 绘制。 */
