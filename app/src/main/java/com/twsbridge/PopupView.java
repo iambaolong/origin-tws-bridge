@@ -8,8 +8,14 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.content.pm.PackageManager;
@@ -75,6 +81,7 @@ final class PopupView {
     private static Runnable dismissTask;
     private static boolean dismissing;
     private static TextView batteryView;
+    private static ImageView batteryIconView;
     private static String currentAddress;
     private static long currentRequestTime;
     private static int singleBatterySizeSp;
@@ -192,6 +199,7 @@ final class PopupView {
             }
             batteryView.setTextSize(TypedValue.COMPLEX_UNIT_SP, singleBatterySizeSp);
             batteryView.setText(level + "%");
+            refreshBatteryIcon(level);
             batteryView.animate().scaleX(1.08f).scaleY(1.08f).setDuration(120).start();
             batteryView.postDelayed(() -> batteryView.animate()
                     .scaleX(1f).scaleY(1f).setDuration(120).start(), 130);
@@ -217,6 +225,9 @@ final class PopupView {
             return;
         }
         multiBatteryShown = true;
+        if (batteryIconView != null) {
+            batteryIconView.setVisibility(View.GONE);
+        }
         batteryView.setTextSize(TypedValue.COMPLEX_UNIT_SP, compactBatterySizeSp);
         batteryView.setText(formatBatteries(battery.left(), battery.right(), box, !bottomStyle));
     }
@@ -255,10 +266,13 @@ final class PopupView {
         String displayName = TextUtils.isEmpty(nameOverride) ? fallbackName : nameOverride;
         int accentColor = dark ? 0xFF8AB4FF : 0xFF1F6FEB;
         boolean bottom = style == DiagStore.STYLE_BOTTOM;
+        singleBatterySizeSp = bottom ? 20 : 16;
+        compactBatterySizeSp = bottom ? 16 : 12;
 
         int screenWidth = context.getResources().getDisplayMetrics().widthPixels;
         LinearLayout card;
         TextView levelView;
+        ImageView batteryIcon = null;
         WindowManager.LayoutParams lp;
 
         if (bottom) {
@@ -312,13 +326,29 @@ final class PopupView {
             levelView = new TextView(context);
             levelView.setText(battery >= 0 ? battery + "%" : "—");
             levelView.setTextColor(accentColor);
-            levelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+            levelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, singleBatterySizeSp);
             levelView.setTypeface(Typeface.DEFAULT_BOLD);
             levelView.setGravity(Gravity.CENTER);
+
+            // 单值电量（如头戴耳机没有 L/R）配一个电池图标，避免只显示一个百分比。
+            LinearLayout levelRow = new LinearLayout(context);
+            levelRow.setOrientation(LinearLayout.HORIZONTAL);
+            levelRow.setGravity(Gravity.CENTER);
+            levelRow.setBaselineAligned(false);
+            batteryIcon = new ImageView(context);
+            batteryIcon.setImageDrawable(batteryDrawable(context, accentColor, battery));
+            batteryIcon.setVisibility(battery >= 0 ? View.VISIBLE : View.GONE);
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(
+                    dp(context, 22), dp(context, 12));
+            iconParams.rightMargin = dp(context, 6);
+            levelRow.addView(batteryIcon, iconParams);
+            levelRow.addView(levelView, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
             LinearLayout.LayoutParams levelParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             levelParams.topMargin = dp(context, 10);
-            card.addView(levelView, levelParams);
+            card.addView(levelRow, levelParams);
 
             lp = new WindowManager.LayoutParams(
                     Math.min(dp(context, 420), screenWidth - dp(context, 32)),
@@ -390,10 +420,9 @@ final class PopupView {
         baseY = lp.y;
         topYLimit = systemBarHeight(context, "status_bar_height", dp(context, 28)) + dp(context, 2);
         batteryView = levelView;
+        batteryIconView = batteryIcon;
         currentAddress = address;
         bottomStyle = bottom;
-        singleBatterySizeSp = bottom ? 26 : 16;
-        compactBatterySizeSp = bottom ? 16 : 12;
         multiBatteryShown = false;
 
         currentRequestTime = requestedAt;
@@ -622,6 +651,7 @@ final class PopupView {
             currentParams = null;
             baseY = 0;
             batteryView = null;
+            batteryIconView = null;
             currentAddress = null;
             multiBatteryShown = false;
         }
@@ -637,6 +667,82 @@ final class PopupView {
     private static int systemBarHeight(Context context, String dimenName, int fallback) {
         int id = context.getResources().getIdentifier(dimenName, "dimen", "android");
         return id > 0 ? context.getResources().getDimensionPixelSize(id) : fallback;
+    }
+
+    /** 单值电量文字旁的电池图标：外框加按比例填充，颜色跟随电量文字。 */
+    private static Drawable batteryDrawable(Context context, int color, int level) {
+        return new BatteryDrawable(color, level, Math.max(1f, dp(context, 1.2f)));
+    }
+
+    /** 电量更新时同步图标与可见性；未知电量只显示占位符。 */
+    private static void refreshBatteryIcon(int level) {
+        if (batteryIconView == null) {
+            return;
+        }
+        if (level < 0) {
+            batteryIconView.setVisibility(View.GONE);
+            return;
+        }
+        batteryIconView.setImageDrawable(batteryDrawable(batteryIconView.getContext(),
+                batteryView.getCurrentTextColor(), level));
+        batteryIconView.setVisibility(View.VISIBLE);
+    }
+
+    /** 运行在蓝牙进程，拿不到本模块的资源，因此电池图标直接用 Canvas 绘制。 */
+    private static final class BatteryDrawable extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float strokeWidth;
+        private final int level;
+
+        BatteryDrawable(int color, int level, float strokeWidth) {
+            paint.setColor(color);
+            this.level = level;
+            this.strokeWidth = strokeWidth;
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect bounds = getBounds();
+            float capWidth = bounds.width() * 0.1f;
+            float radius = bounds.height() * 0.32f;
+            float inset = strokeWidth / 2f;
+            RectF body = new RectF(bounds.left + inset, bounds.top + inset,
+                    bounds.right - capWidth - inset, bounds.bottom - inset);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(strokeWidth);
+            canvas.drawRoundRect(body, radius, radius, paint);
+
+            paint.setStyle(Paint.Style.FILL);
+            float capHalf = bounds.height() * 0.18f;
+            canvas.drawRoundRect(new RectF(body.right + strokeWidth,
+                    bounds.centerY() - capHalf, bounds.right, bounds.centerY() + capHalf),
+                    capHalf, capHalf, paint);
+
+            float innerLeft = body.left + strokeWidth * 1.5f;
+            float innerWidth = body.width() - strokeWidth * 3f;
+            float fillWidth = innerWidth * Math.max(0, Math.min(100, level)) / 100f;
+            if (fillWidth > 0) {
+                float fillRadius = Math.max(1f, radius * 0.5f);
+                canvas.drawRoundRect(new RectF(innerLeft, body.top + strokeWidth * 1.5f,
+                                innerLeft + fillWidth, body.bottom - strokeWidth * 1.5f),
+                        fillRadius, fillRadius, paint);
+            }
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            paint.setAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {
+            paint.setColorFilter(colorFilter);
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
     }
 
     private static ImageView imageView(Context context, Bitmap bitmap, float radiusDp) {
@@ -710,6 +816,7 @@ final class PopupView {
         currentParams = null;
         baseY = 0;
         batteryView = null;
+        batteryIconView = null;
         currentAddress = null;
         multiBatteryShown = false;
         dismissing = false;
