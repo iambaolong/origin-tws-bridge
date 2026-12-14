@@ -13,11 +13,11 @@ android {
     compileSdk 36
 
     defaultConfig {
-        applicationId 'com.twsbridge'
+        applicationId 'io.github.iambaolong.origintwsbridge'
         minSdk 31
         targetSdk 36
-        versionCode 44
-        versionName '2.0'
+        versionCode 45
+        versionName '2.0.1'
     }
 
     signingConfigs {

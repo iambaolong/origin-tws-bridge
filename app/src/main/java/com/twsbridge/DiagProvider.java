@@ -102,7 +102,7 @@ public class DiagProvider extends ContentProvider {
         return arg == null ? "" : arg;
     }
 
-    /** 供蓝牙进程读取自定义图片：content://com.twsbridge.diag/image/&lt;文件名&gt;.img */
+    /** 供蓝牙进程读取自定义图片：content://io.github.iambaolong.origintwsbridge.diag/image/&lt;文件名&gt;.img */
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         Context ctx = getContext();
