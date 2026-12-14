@@ -18,13 +18,13 @@
 
 ## 从源码构建
 
-需准备 JDK 21、Gradle 9.5.1 和 Android SDK Platform 36。本仓库未附带 Gradle Wrapper。设置 `ANDROID_HOME`，或在项目根目录的 `local.properties` 中配置 SDK 路径：
+需准备 JDK 21、Gradle 9.5.1、Android Gradle Plugin 9.2.1，以及 Android SDK Platform 37 和 Build Tools 37.0.0。本仓库未附带 Gradle Wrapper。可通过 Android Studio 的 SDK Manager 安装 Android 17（API 37）平台和 Build Tools 37.0.0。设置 `ANDROID_HOME`，或在项目根目录的 `local.properties` 中配置 SDK 路径：
 
 ```bash
 gradle :app:assembleDebug
 ```
 
-Debug APK 输出于 `app/build/outputs/apk/debug/`。构建 Release APK：
+Debug APK 输出于 `app/build/outputs/apk/debug/`。Release APK 输出于 `app/build/outputs/apk/release/`。
 
 ```bash
 gradle :app:assembleRelease
