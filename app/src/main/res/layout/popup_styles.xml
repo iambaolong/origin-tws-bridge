@@ -1,0 +1,22 @@
+<RadioGroup xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:baselineAligned="false">
+
+    <android.widget.RadioButton
+        android:id="@+id/top_card"
+        style="@style/Segment"
+        android:text="顶部" />
+
+    <android.widget.RadioButton
+        android:id="@+id/bottom_card"
+        style="@style/Segment"
+        android:layout_marginHorizontal="2dp"
+        android:text="底部" />
+
+    <android.widget.RadioButton
+        android:id="@+id/auto_card"
+        style="@style/Segment"
+        android:text="自动" />
+</RadioGroup>

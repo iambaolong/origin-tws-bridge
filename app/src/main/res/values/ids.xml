@@ -1,0 +1,4 @@
+<resources>
+    <item name="settings_scroll" type="id" />
+    <item name="logs_scroll" type="id" />
+</resources>

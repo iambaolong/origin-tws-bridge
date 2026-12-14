@@ -3,6 +3,7 @@ package com.twsbridge;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.ActivityManager;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
@@ -30,6 +31,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.Interpolator;
@@ -121,7 +123,7 @@ final class PopupView {
         }
         // 只有底部大弹窗加载自定义图片，顶部小卡片不显示图片。
         // 固定为原来的大档（基准尺寸的 160%）。
-        int iconPx = Math.round(dp(context, 88) * 160 / 100f);
+        int iconPx = iconSize(context);
         Bitmap icon = style == DiagStore.STYLE_BOTTOM
                 ? loadImage(context,
                         cfg != null ? cfg.getString(DiagStore.DEV_IMAGE, "") : "",
@@ -200,8 +202,9 @@ final class PopupView {
             batteryView.setTextSize(TypedValue.COMPLEX_UNIT_SP, singleBatterySizeSp);
             batteryView.setText(level + "%");
             refreshBatteryIcon(level);
-            batteryView.animate().scaleX(1.08f).scaleY(1.08f).setDuration(120).start();
-            batteryView.postDelayed(() -> batteryView.animate()
+            TextView updated = batteryView;
+            updated.animate().scaleX(1.08f).scaleY(1.08f).setDuration(120).start();
+            updated.postDelayed(() -> updated.animate()
                     .scaleX(1f).scaleY(1f).setDuration(120).start(), 130);
         });
     }
@@ -233,41 +236,118 @@ final class PopupView {
     }
 
     private static String formatBatteries(int left, int right, int box, boolean twoLines) {
-        String lr = "L " + pct(left) + "  R " + pct(right);
+        String lr = "左 " + pct(left) + "  右 " + pct(right);
         if (box < 0) {
             return lr;
         }
-        return twoLines ? lr + "\nCase " + pct(box) : lr + "  Case " + pct(box);
+        return twoLines ? lr + "\n盒 " + pct(box) : lr + "  盒 " + pct(box);
     }
 
     private static String pct(int value) {
         return value >= 0 && value <= 100 ? value + "%" : "—";
     }
 
-    private static void showInternal(Context context, String address, String fallbackName,
-                                     int battery, Bundle cfg, Bitmap icon, int iconPx, int style,
-                                     long requestedAt) {
-        removeNow();
+    static int iconSize(Context context) {
+        return Math.round(dp(context, 88) * 160 / 100f);
+    }
 
-        WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
-        if (wm == null) {
-            HookEngine.log("popup", "WindowManager 不可用");
-            return;
+    private static final class CardContent {
+        final LinearLayout card;
+        final TextView level;
+        final ImageView icon;
+        final WindowManager.LayoutParams params;
+
+        CardContent(LinearLayout card, TextView level, ImageView icon, WindowManager.LayoutParams params) {
+            this.card = card;
+            this.level = level;
+            this.icon = icon;
+            this.params = params;
         }
+    }
 
+    // 预览只在编辑窗口上方展示，不接触蓝牙进程的电量和弹窗状态。
+    static void preview(Dialog editor, String name, Bitmap icon) {
+        Context context = editor.getContext();
+        View anchor = editor.getWindow().getDecorView();
+        anchor.getWindowInsetsController().hide(android.view.WindowInsets.Type.ime());
+        FrameLayout layer = new FrameLayout(context);
+        // 使用整屏坐标，避免编辑对话框的边界和系统栏重复偏移预览卡片。
+        Dialog popup = new Dialog(context, android.R.style.Theme_Material_NoActionBar) {
+            private boolean closing;
+
+            @Override
+            public void cancel() {
+                if (closing || !isShowing()) return;
+                closing = true;
+                View top = layer.getChildAt(0);
+                View bottom = layer.getChildAt(1);
+                top.animate().cancel();
+                bottom.animate().cancel();
+                top.animate().alpha(0f).setDuration(180).start();
+                bottom.animate().translationY(bottomExitTranslation(layer, bottom))
+                        .setDuration(280).setInterpolator(new DecelerateInterpolator(1.5f))
+                        .withEndAction(this::dismiss).start();
+            }
+        };
+        Window window = popup.getWindow();
+        window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        window.setDecorFitsSystemWindows(false);
+        WindowManager.LayoutParams attrs = window.getAttributes();
+        attrs.setFitInsetsTypes(0);
+        attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        attrs.windowAnimations = 0;
+        window.setAttributes(attrs);
+        window.setStatusBarColor(0);
+        window.setNavigationBarColor(0);
+        window.setNavigationBarContrastEnforced(false);
+        popup.setContentView(layer);
+        window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
+        int sampleBattery = 85;
+        for (boolean bottom : new boolean[]{false, true}) {
+            CardContent content = buildCard(context, name, sampleBattery, icon, iconSize(context), bottom);
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    content.params.width, FrameLayout.LayoutParams.WRAP_CONTENT, content.params.gravity);
+            if (bottom) {
+                params.bottomMargin = bottomCardMargin(context);
+            } else {
+                params.topMargin = content.params.y;
+            }
+            layer.addView(content.card, params);
+            content.card.setTranslationY(dp(context, bottom ? 16 : -16));
+            content.card.animate().translationY(0).setDuration(220)
+                    .setInterpolator(new DecelerateInterpolator(1.8f)).start();
+        }
+        layer.setContentDescription("弹窗预览，电量为示例，点击关闭");
+        layer.setOnClickListener(v -> popup.cancel());
+        Runnable dismiss = popup::cancel;
+        View.OnAttachStateChangeListener listener = new View.OnAttachStateChangeListener() {
+            public void onViewAttachedToWindow(View v) {}
+            public void onViewDetachedFromWindow(View v) { popup.dismiss(); }
+        };
+        anchor.addOnAttachStateChangeListener(listener);
+        popup.setOnDismissListener(d -> {
+            anchor.removeCallbacks(dismiss);
+            anchor.removeOnAttachStateChangeListener(listener);
+        });
+        popup.show();
+        int bars = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        window.getInsetsController().setSystemBarsAppearance(
+                anchor.getWindowInsetsController().getSystemBarsAppearance(), bars);
+        anchor.postDelayed(dismiss, AUTO_DISMISS_MS);
+    }
+
+    private static CardContent buildCard(Context context, String displayName, int battery,
+                                         Bitmap icon, int iconPx, boolean bottom) {
         boolean dark = (context.getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        int bgColor = dark ? 0xF2222224 : 0xF2FFFFFF;
-        int titleColor = dark ? 0xFFF5F5F5 : 0xFF111111;
-        int subColor = dark ? 0xFFAEAEAE : 0xFF666666;
-        int strokeColor = dark ? 0x33FFFFFF : 0x14000000;
-
-        String nameOverride = cfg != null ? cfg.getString(DiagStore.DEV_NAME, "") : "";
-        String displayName = TextUtils.isEmpty(nameOverride) ? fallbackName : nameOverride;
-        int accentColor = dark ? 0xFF8AB4FF : 0xFF1F6FEB;
-        boolean bottom = style == DiagStore.STYLE_BOTTOM;
-        singleBatterySizeSp = bottom ? 20 : 16;
-        compactBatterySizeSp = bottom ? 16 : 12;
+        // 弹窗运行在蓝牙进程，直接使用与应用主题对应的浅色和深色色值。
+        int bgColor = dark ? 0xFF1B1C27 : 0xFFF3F3FC;
+        int titleColor = dark ? 0xFFE3E3F0 : 0xFF1A1B26;
+        int subColor = dark ? 0xFFC4C6DA : 0xFF44475B;
+        int containerColor = dark ? 0xFF263AA5 : 0xFFDEE3FF;
+        int accentColor = dark ? 0xFFDEE3FF : 0xFF101C62;
 
         int screenWidth = context.getResources().getDisplayMetrics().widthPixels;
         LinearLayout card;
@@ -280,8 +360,7 @@ final class PopupView {
             card.setOrientation(LinearLayout.VERTICAL);
             card.setGravity(Gravity.CENTER_HORIZONTAL);
             card.setPadding(dp(context, 24), dp(context, 24), dp(context, 24), dp(context, 24));
-            card.setBackground(cardBackground(context, bgColor, strokeColor, 28));
-            card.setElevation(dp(context, 16));
+            card.setBackground(cardBackground(context, bgColor, 28));
 
             if (icon != null) {
                 int box = iconPx;
@@ -303,8 +382,8 @@ final class PopupView {
             TextView nameView = new TextView(context);
             nameView.setText(displayName);
             nameView.setTextColor(titleColor);
-            nameView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-            nameView.setTypeface(Typeface.DEFAULT_BOLD);
+            nameView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+            nameView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             nameView.setSingleLine(true);
             nameView.setEllipsize(TextUtils.TruncateAt.END);
             nameView.setGravity(Gravity.CENTER);
@@ -316,7 +395,7 @@ final class PopupView {
             TextView subView = new TextView(context);
             subView.setText("已连接");
             subView.setTextColor(subColor);
-            subView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            subView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
             subView.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -326,8 +405,8 @@ final class PopupView {
             levelView = new TextView(context);
             levelView.setText(battery >= 0 ? battery + "%" : "—");
             levelView.setTextColor(accentColor);
-            levelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, singleBatterySizeSp);
-            levelView.setTypeface(Typeface.DEFAULT_BOLD);
+            levelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+            levelView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             levelView.setGravity(Gravity.CENTER);
 
             // 单值电量（如头戴耳机没有 L/R）配一个电池图标，避免只显示一个百分比。
@@ -335,6 +414,8 @@ final class PopupView {
             levelRow.setOrientation(LinearLayout.HORIZONTAL);
             levelRow.setGravity(Gravity.CENTER);
             levelRow.setBaselineAligned(false);
+            levelRow.setBackground(cardBackground(context, containerColor, 24));
+            levelRow.setPadding(dp(context, 20), dp(context, 10), dp(context, 20), dp(context, 10));
             batteryIcon = new ImageView(context);
             batteryIcon.setImageDrawable(batteryDrawable(context, accentColor, battery));
             batteryIcon.setVisibility(battery >= 0 ? View.VISIBLE : View.GONE);
@@ -346,8 +427,8 @@ final class PopupView {
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
             LinearLayout.LayoutParams levelParams = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            levelParams.topMargin = dp(context, 10);
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            levelParams.topMargin = dp(context, 16);
             card.addView(levelRow, levelParams);
             alignBatteryIcon(batteryIcon, levelView);
 
@@ -367,8 +448,7 @@ final class PopupView {
             card.setOrientation(LinearLayout.HORIZONTAL);
             card.setGravity(Gravity.CENTER_VERTICAL);
             card.setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14));
-            card.setBackground(cardBackground(context, bgColor, strokeColor, 22));
-            card.setElevation(dp(context, 12));
+            card.setBackground(cardBackground(context, bgColor, 24));
 
             LinearLayout texts = new LinearLayout(context);
             texts.setOrientation(LinearLayout.VERTICAL);
@@ -379,8 +459,8 @@ final class PopupView {
             TextView nameView = new TextView(context);
             nameView.setText(displayName);
             nameView.setTextColor(titleColor);
-            nameView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-            nameView.setTypeface(Typeface.DEFAULT_BOLD);
+            nameView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            nameView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             nameView.setSingleLine(true);
             nameView.setEllipsize(TextUtils.TruncateAt.END);
             texts.addView(nameView);
@@ -388,7 +468,7 @@ final class PopupView {
             TextView subView = new TextView(context);
             subView.setText("已连接");
             subView.setTextColor(subColor);
-            subView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            subView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
             LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             subParams.topMargin = dp(context, 4);
@@ -398,13 +478,18 @@ final class PopupView {
             levelView.setText(battery >= 0 ? battery + "%" : "—");
             levelView.setTextColor(accentColor);
             levelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-            levelView.setTypeface(Typeface.DEFAULT_BOLD);
-            levelView.setGravity(Gravity.END);
-            levelView.setPadding(dp(context, 12), 0, 0, 0);
-            card.addView(levelView);
+            levelView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            levelView.setGravity(Gravity.CENTER);
+            levelView.setBackground(cardBackground(context, containerColor, 20));
+            levelView.setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8));
+            levelView.setMaxWidth(Math.min(dp(context, 184), screenWidth / 2));
+            LinearLayout.LayoutParams badge = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            badge.setMarginStart(dp(context, 12));
+            card.addView(levelView, badge);
 
             lp = new WindowManager.LayoutParams(
-                    Math.min(dp(context, 320), screenWidth - dp(context, 40)),
+                    Math.min(dp(context, 360), screenWidth - dp(context, 32)),
                     WindowManager.LayoutParams.WRAP_CONTENT,
                     WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -415,6 +500,31 @@ final class PopupView {
             lp.y = dp(context, 72);
         }
 
+        return new CardContent(card, levelView, batteryIcon, lp);
+    }
+
+    private static void showInternal(Context context, String address, String fallbackName,
+                                     int battery, Bundle cfg, Bitmap icon, int iconPx, int style,
+                                     long requestedAt) {
+        removeNow();
+
+        WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        if (wm == null) {
+            HookEngine.log("popup", "WindowManager 不可用");
+            return;
+        }
+
+        String nameOverride = cfg != null ? cfg.getString(DiagStore.DEV_NAME, "") : "";
+        String displayName = TextUtils.isEmpty(nameOverride) ? fallbackName : nameOverride;
+        boolean bottom = style == DiagStore.STYLE_BOTTOM;
+        singleBatterySizeSp = bottom ? 20 : 16;
+        compactBatterySizeSp = bottom ? 16 : 12;
+
+        CardContent content = buildCard(context, displayName, battery, icon, iconPx, bottom);
+        LinearLayout card = content.card;
+        WindowManager.LayoutParams lp = content.params;
+        TextView levelView = content.level;
+        ImageView batteryIcon = content.icon;
         windowManager = wm;
         currentView = card;
         currentParams = lp;
@@ -435,7 +545,7 @@ final class PopupView {
             FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
             int gap = dp(context, BOTTOM_CARD_GAP_DP);
-            cardParams.bottomMargin = navBarHeight(context) + gap;
+            cardParams.bottomMargin = bottomCardMargin(context);
             container.addView(card, cardParams);
             currentWindow = container;
             card.setTranslationY(gap);
@@ -621,7 +731,7 @@ final class PopupView {
             fadeOutAndRemove(card, 120);
             return;
         }
-        float targetY = bottomExitTranslation(card);
+        float targetY = bottomExitTranslation(currentWindow, card);
         float remaining = targetY - card.getTranslationY();
         if (remaining <= 0) {
             removeViewAndReset(card);
@@ -636,8 +746,8 @@ final class PopupView {
                 new DecelerateInterpolator(1.6f), () -> removeViewAndReset(card));
     }
 
-    private static float bottomExitTranslation(View card) {
-        return currentWindow.getHeight() - card.getTop() + dp(card.getContext(), 12);
+    private static float bottomExitTranslation(View container, View card) {
+        return container.getHeight() - card.getTop() + dp(card.getContext(), 12);
     }
 
     private static void removeViewAndReset(View card) {
@@ -657,6 +767,10 @@ final class PopupView {
             multiBatteryShown = false;
         }
         dismissing = false;
+    }
+
+    private static int bottomCardMargin(Context context) {
+        return navBarHeight(context) + dp(context, BOTTOM_CARD_GAP_DP);
     }
 
     /** 底部弹窗需要避让的导航条/手势条高度。 */
@@ -778,12 +892,11 @@ final class PopupView {
         return image;
     }
 
-    private static GradientDrawable cardBackground(Context context, int color, int stroke,
+    private static GradientDrawable cardBackground(Context context, int color,
                                                    float radiusDp) {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(color);
         bg.setCornerRadius(dp(context, radiusDp));
-        bg.setStroke(dp(context, 1), stroke);
         return bg;
     }
 
@@ -803,7 +916,7 @@ final class PopupView {
             return;
         }
         // 卡片滑出容器后再移除窗口。
-        float targetY = bottomExitTranslation(view);
+        float targetY = bottomExitTranslation(currentWindow, view);
         if (view.getTranslationY() >= targetY) {
             removeViewAndReset(view);
             return;

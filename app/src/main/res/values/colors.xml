@@ -1,7 +1,30 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="window_bg">#FFFFFFFF</color>
-    <color name="text_primary">#FF111111</color>
-    <color name="text_hint">#FF3C3C43</color>
-    <color name="card_bg">#0F000000</color>
+    <color name="bridge_primary">#2E4CCD</color>
+    <color name="bridge_on_primary">#FFFFFF</color>
+    <color name="bridge_primary_container">#DEE3FF</color>
+    <color name="bridge_on_primary_container">#101C62</color>
+    <color name="bridge_secondary">#4E5B91</color>
+    <color name="bridge_on_secondary">#FFFFFF</color>
+    <color name="bridge_secondary_container">#DEE4FF</color>
+    <color name="bridge_on_secondary_container">#16234E</color>
+    <color name="bridge_tertiary">#375E88</color>
+    <color name="bridge_on_tertiary">#FFFFFF</color>
+    <color name="bridge_tertiary_container">#D2E4FF</color>
+    <color name="bridge_on_tertiary_container">#001C37</color>
+    <color name="bridge_surface">#FAF9FF</color>
+    <color name="bridge_on_surface">#1A1B26</color>
+    <color name="bridge_surface_variant">#E1E3F1</color>
+    <color name="bridge_on_surface_variant">#44475B</color>
+    <color name="bridge_surface_dim">#DADBE7</color>
+    <color name="bridge_surface_bright">#FAF9FF</color>
+    <color name="bridge_surface_container_lowest">#FFFFFF</color>
+    <color name="bridge_surface_container_low">#F3F3FC</color>
+    <color name="bridge_surface_container">#EEEEFA</color>
+    <color name="bridge_surface_container_high">#E8E9F5</color>
+    <color name="bridge_surface_container_highest">#E2E3EF</color>
+    <color name="bridge_outline">#74778C</color>
+    <color name="bridge_outline_variant">#C4C6DA</color>
+    <color name="bridge_surface_inverse">#2F303D</color>
+    <color name="bridge_on_surface_inverse">#F2F0FC</color>
+    <color name="bridge_primary_inverse">#BAC3FF</color>
 </resources>

@@ -1,0 +1,4 @@
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/BridgeCard"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content" />

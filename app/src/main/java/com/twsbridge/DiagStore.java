@@ -35,6 +35,7 @@ final class DiagStore {
     static final String DEV_ADDRESS = "address";
     static final String DEV_NAME = "dev_name";
     static final String DEV_IMAGE = "dev_image";
+    static final String DEV_POPUP_ENABLED = "dev_popup_enabled";
 
     /** SPP 实时电量（左 / 右 / 盒），仅在进程内传递，不落盘。 */
     static final String SPP_LEFT = "spp_left";
@@ -56,6 +57,10 @@ final class DiagStore {
 
     static boolean isLogEnabled(Context ctx) {
         return prefs(ctx).getBoolean(KEY_LOG_ENABLED, true);
+    }
+
+    static void setLogEnabled(Context ctx, boolean enabled) {
+        prefs(ctx).edit().putBoolean(KEY_LOG_ENABLED, enabled).apply();
     }
 
     static boolean isPopupEnabled(Context ctx) {
@@ -192,10 +197,15 @@ final class DiagStore {
         return "dev." + addrKey(address) + "." + field;
     }
 
+    static void setDevicePopupEnabled(Context ctx, String address, boolean enabled) {
+        prefs(ctx).edit().putBoolean(key(address, DEV_POPUP_ENABLED), enabled).apply();
+    }
+
     static Bundle deviceConfig(Context ctx, String address) {
         SharedPreferences p = prefs(ctx);
         Bundle b = new Bundle();
         b.putString(DEV_ADDRESS, address);
+        b.putBoolean(DEV_POPUP_ENABLED, p.getBoolean(key(address, DEV_POPUP_ENABLED), false));
         b.putString(DEV_NAME, p.getString(key(address, "name"), ""));
         String image = p.getString(key(address, "image"), "");
         b.putString(DEV_IMAGE, image.isEmpty()

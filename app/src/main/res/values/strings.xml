@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Origin TWS Bridge</string>
+    <string name="diagnostic_logs">诊断日志</string>
+    <string name="navigate_back">返回</string>
     <string-array name="xposed_scope">
         <item>com.android.bluetooth</item>
     </string-array>
+    <string name="device_popup_toggle">%1$s 的连接弹窗</string>
 </resources>

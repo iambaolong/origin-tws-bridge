@@ -42,7 +42,6 @@ final class HookEngine {
     private static final String ACTION_BATTERY = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED";
     private static final String EXTRA_BATTERY = "android.bluetooth.device.extra.BATTERY_LEVEL";
     /** 模块应用发起的弹窗预览。 */
-    private static final String ACTION_PREVIEW = "com.twsbridge.action.PREVIEW";
     /** 模块应用保存配置后通知清空图片缓存。 */
     private static final String ACTION_REFRESH = "com.twsbridge.action.REFRESH";
 
@@ -185,7 +184,6 @@ final class HookEngine {
             filter.addAction(BluetoothDevice.ACTION_ACL_CONNECTED);
             filter.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED);
             filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
-            filter.addAction(ACTION_PREVIEW);
             filter.addAction(ACTION_REFRESH);
             if (Build.VERSION.SDK_INT >= 33) {
                 appContext.registerReceiver(deviceReceiver, filter, Context.RECEIVER_EXPORTED);
@@ -242,17 +240,6 @@ final class HookEngine {
                 log("battery", summary(device) + " level=" + level);
                 break;
             }
-            case ACTION_PREVIEW: {
-                String address = intent.getStringExtra("address");
-                String name = intent.getStringExtra("name");
-                if (appContext == null || address == null || address.isEmpty()) {
-                    break;
-                }
-                int level = BATTERY_CACHE.getOrDefault(address, -1);
-                log("preview", "预览弹窗 " + name + "/" + address);
-                showPopup(address, name == null || name.isEmpty() ? address : name, level, true);
-                break;
-            }
             case ACTION_REFRESH:
                 PopupView.clearCache();
                 break;
@@ -299,7 +286,7 @@ final class HookEngine {
         }
         lastPopupAddress = address;
         lastPopupTime = now;
-        showPopup(address, name, battery, false);
+        showPopup(address, name, battery);
         if (isSamsungBuds(name)) {
             log("spp", "检测到三星耳机，开始读取左右/盒电量");
             SamsungBudsLink.start(device);
@@ -334,7 +321,7 @@ final class HookEngine {
 
     /** 由蓝牙进程按设备配置展示弹窗；电量未知时先占位，收到广播后刷新。 */
     private static void showPopup(final String address, final String fallbackName,
-                                  final int battery, final boolean force) {
+                                  final int battery) {
         final Context ctx = appContext;
         if (ctx == null) {
             return;
@@ -343,10 +330,13 @@ final class HookEngine {
         IO.execute(() -> {
             try {
                 Bundle appCfg = callProvider("getConfig", null);
-                if (!force && !appCfg.getBoolean(DiagStore.KEY_POPUP_ENABLED, false)) {
+                if (!appCfg.getBoolean(DiagStore.KEY_POPUP_ENABLED, false)) {
                     return;
                 }
                 Bundle cfg = deviceConfig(address);
+                if (!cfg.getBoolean(DiagStore.DEV_POPUP_ENABLED, false)) {
+                    return;
+                }
                 cfg.putInt(DiagStore.KEY_POPUP_STYLE,
                         appCfg.getInt(DiagStore.KEY_POPUP_STYLE, DiagStore.STYLE_TOP));
                 PopupView.show(ctx, address, fallbackName, battery, cfg, requestedAt);
