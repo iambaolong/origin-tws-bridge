@@ -1,6 +1,6 @@
 # Origin TWS Bridge
 
-面向 vivo / iQOO 的 LSPosed 模块，为第三方蓝牙耳机提供连接弹窗和电量显示。应用包名为 `io.github.iambaolong.origintwsbridge`。
+面向 vivo / iQOO 的 LSPosed 模块，为第三方蓝牙耳机提供连接弹窗和电量显示。适用于 OriginOS 7，已在 vivo X200 Pro mini 上测试通过。应用包名为 `io.github.iambaolong.origintwsbridge`。
 
 **[下载最新版 APK](https://github.com/iambaolong/origin-tws-bridge/releases/latest)**
 
