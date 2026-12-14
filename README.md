@@ -12,19 +12,34 @@
 ## 安装与使用
 
 1. 确认手机运行 Android 12 或更高版本，且 LSPosed 已正常工作。
-2. 从 [GitHub Releases](https://github.com/iambaolong/origin-tws-bridge/releases) 下载并安装 `app-release.apk`。
+2. 从 [GitHub Releases](https://github.com/iambaolong/origin-tws-bridge/releases) 下载最新版本 APK。
 3. 在 LSPosed 中启用 **Origin TWS Bridge**，并勾选 **蓝牙**（`com.android.bluetooth`）作用域。首次启用后建议重启手机，让模块在蓝牙进程中加载。
 4. 打开 Origin TWS Bridge 选择弹窗样式，然后断开并重新连接耳机以触发弹窗。
 
 ## 从源码构建
 
-需准备 JDK 21、Gradle 9.5.1 和 Android SDK Platform 36。本仓库未附带 Gradle Wrapper；设置 `ANDROID_HOME` 或在项目根目录的 `local.properties` 中配置 SDK 路径后运行：
+需准备 JDK 21、Gradle 9.5.1 和 Android SDK Platform 36。本仓库未附带 Gradle Wrapper。设置 `ANDROID_HOME`，或在项目根目录的 `local.properties` 中配置 SDK 路径：
 
 ```bash
 gradle :app:assembleDebug
 ```
 
-输出位于 `app/build/outputs/apk/debug/`。使用 `gradle :app:assembleRelease` 可构建 Release；未配置本地 `keystore.properties` 时，Release APK 不签名，不能直接安装。
+Debug APK 输出于 `app/build/outputs/apk/debug/`。构建 Release APK：
+
+```bash
+gradle :app:assembleRelease
+```
+
+Release 需要签名后才能作为正式安装包分发。将自己的签名密钥放在本地，并在项目根目录创建未纳入版本控制的 `keystore.properties`：
+
+```properties
+storeFile=keystore/release.jks
+storePassword=你的密钥库密码
+keyAlias=你的密钥别名
+keyPassword=你的密钥密码
+```
+
+确保 `storeFile` 指向实际密钥文件。`keystore/`、`keystore.properties` 和构建输出均已加入 `.gitignore`，请勿提交密钥或密码。Android 更新包必须使用与已安装版本相同的签名密钥。若丢失或更换密钥，使用原签名安装的用户通常需要先卸载旧版本才能安装新包。
 
 ## 许可证
 
