@@ -23,7 +23,7 @@
 
         <provider
             android:name=".DiagProvider"
-            android:authorities="io.github.iambaolong.origintwsbridge.diag"
+            android:authorities="io.github.lomglong8888.origintwsbridge.diag"
             android:enabled="true"
             android:exported="true" />
 

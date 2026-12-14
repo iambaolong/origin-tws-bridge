@@ -19,7 +19,7 @@ import java.util.Locale;
  */
 final class DiagStore {
 
-    static final String AUTHORITY = "io.github.iambaolong.origintwsbridge.diag";
+    static final String AUTHORITY = "io.github.lomglong8888.origintwsbridge.diag";
     static final String PREFS = "diag";
 
     static final String KEY_LOG_ENABLED = "log_enabled";

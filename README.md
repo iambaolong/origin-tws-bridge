@@ -1,8 +1,8 @@
 # Origin TWS Bridge
 
-面向 vivo / iQOO 的 LSPosed 模块，为第三方蓝牙耳机提供连接弹窗和电量显示。适用于 OriginOS 7，已在 vivo X200 Pro mini 上测试通过。应用包名为 `io.github.iambaolong.origintwsbridge`。
+面向 vivo / iQOO 的 LSPosed 模块，为第三方蓝牙耳机提供连接弹窗和电量显示。适用于 OriginOS 7，已在 vivo X200 Pro mini 上测试通过。应用包名为 `io.github.lomglong8888.origintwsbridge`。
 
-**[下载最新版 APK](https://github.com/iambaolong/origin-tws-bridge/releases/latest)**
+**[下载最新版 APK](https://github.com/lomglong8888/origin-tws-bridge/releases/latest)**
 
 ## 功能
 
@@ -12,7 +12,7 @@
 ## 安装与使用
 
 1. 确认手机运行 Android 12 或更高版本，且 LSPosed 已正常工作。
-2. 从 [GitHub Releases](https://github.com/iambaolong/origin-tws-bridge/releases) 下载最新版本 APK。包名变更后的版本会作为独立应用安装。如需继续使用旧包名版本的数据，请先导出备份（如有）或重新配置。
+2. 从 [GitHub Releases](https://github.com/lomglong8888/origin-tws-bridge/releases) 下载最新版本 APK。包名变更后的版本会作为独立应用安装。如需继续使用旧包名版本的数据，请先导出备份（如有）或重新配置。
 3. 在 LSPosed 中启用 **Origin TWS Bridge**，并勾选 **蓝牙**（`com.android.bluetooth`）作用域。首次启用后建议重启手机，让模块在蓝牙进程中加载。
 4. 打开 Origin TWS Bridge 选择弹窗样式，然后断开并重新连接耳机以触发弹窗。
 
