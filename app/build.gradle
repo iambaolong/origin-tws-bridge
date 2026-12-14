@@ -10,14 +10,14 @@ if (signingFile.exists()) {
 
 android {
     namespace 'com.twsbridge'
-    compileSdk 36
+    compileSdk 37
 
     defaultConfig {
         applicationId 'io.github.lomglong8888.origintwsbridge'
         minSdk 31
-        targetSdk 36
-        versionCode 47
-        versionName '2.0.3'
+        targetSdk 37
+        versionCode 48
+        versionName '2.0.4'
     }
 
     signingConfigs {
