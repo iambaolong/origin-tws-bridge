@@ -4,6 +4,10 @@ import static androidx.appcompat.R.attr.colorPrimary;
 import static com.google.android.material.R.attr.*;
 import static com.google.android.material.R.style.*;
 
+import android.transition.ChangeBounds;
+import android.transition.Fade;
+import android.transition.TransitionManager;
+import android.transition.TransitionSet;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -62,6 +66,8 @@ public class MainActivity extends BridgeActivity {
     private String dialogFallback;
     private MaterialButton removeImage;
     private LinearLayout deviceList;
+    private LinearLayout panes;
+    private LinearLayout statusContent;
     private boolean binding;
 
     // 当前配置弹窗状态
@@ -140,7 +146,7 @@ public class MainActivity extends BridgeActivity {
     private View buildSettings(int overlap) {
         LinearLayout root = column();
         root.setPadding(0, overlap + dp(16), 0, dp(32));
-        LinearLayout panes = column();
+        panes = column();
         root.addView(panes, matchWrap());
         LinearLayout settings = column();
         LinearLayout diagnostics = column();
@@ -181,13 +187,13 @@ public class MainActivity extends BridgeActivity {
         deviceList = column();
         settings.addView(deviceList, matchWrap());
         section(diagnostics, "模块状态", R.drawable.ic_activity, v -> refreshStatus());
-        LinearLayout state = panel(diagnostics);
+        statusContent = panel(diagnostics);
         statusTitle = label("", TextAppearance_Material3_TitleMedium, colorPrimary);
-        state.addView(statusTitle);
+        statusContent.addView(statusTitle);
         statusView = body("");
         statusView.setPadding(0, dp(8), 0, 0);
         statusView.setTextIsSelectable(true);
-        state.addView(statusView, matchWrap());
+        statusContent.addView(statusView, matchWrap());
 
         return root;
     }
@@ -243,9 +249,18 @@ public class MainActivity extends BridgeActivity {
         if (deviceList == null) {
             return;
         }
-        deviceList.removeAllViews();
         Bundle b = call("getDevices", null);
         String raw = b.getString("devices", "");
+        // 按地址匹配刷新前后的卡片，让后续设备和模块状态一起移动。
+        if (panes.isLaidOut() && panes.isShown()) {
+            TransitionSet motion = new TransitionSet();
+            motion.addTransition(new ChangeBounds());
+            motion.addTransition(new Fade().addTarget(MaterialCardView.class));
+            motion.setDuration(260);
+            motion.setInterpolator(new PathInterpolator(0.2f, 0f, 0f, 1f));
+            TransitionManager.beginDelayedTransition(panes, motion);
+        }
+        deviceList.removeAllViews();
         if (TextUtils.isEmpty(raw)) {
             panel(deviceList).addView(body("还没有同步到设备。请关闭再打开蓝牙，然后点刷新。"));
             return;
@@ -279,6 +294,7 @@ public class MainActivity extends BridgeActivity {
         LinearLayout.LayoutParams params = matchWrap();
         params.bottomMargin = dp(8);
         card.setLayoutParams(params);
+        card.setTransitionName("device-" + address);
         LinearLayout line = row();
         line.setPadding(dp(16), dp(16), dp(16), dp(16));
         ImageView avatar = icon(R.drawable.ic_headphones);
@@ -548,9 +564,12 @@ public class MainActivity extends BridgeActivity {
 
         Bundle state = call("getStatus", null);
         String heading = state.getLong("hook_time", 0L) > 0 ? "已注入蓝牙进程" : "等待模块心跳";
-        if (!TextUtils.equals(statusTitle.getText(), heading)) statusTitle.setText(heading);
         String status = buildStatus(state);
-        setCardText(statusView, status);
+        if (TextUtils.equals(statusTitle.getText(), heading)
+                && TextUtils.equals(statusView.getText(), status)) return;
+        statusTitle.setText(heading);
+        statusView.setText(status);
+        animateHeight(statusContent);
     }
 
     private String buildStatus(Bundle st) {
@@ -599,11 +618,15 @@ public class MainActivity extends BridgeActivity {
 
     private void setCardText(TextView view, String text) {
         if (TextUtils.equals(view.getText(), text)) return;
+        view.setText(text);
+        animateHeight(view);
+    }
+
+    private void animateHeight(View view) {
         int start = view.getHeight();
         if (view.getTag() instanceof ValueAnimator) {
             ((ValueAnimator) view.getTag()).cancel();
         }
-        view.setText(text);
         if (!view.isLaidOut() || !view.isShown() || view.getWidth() == 0) return;
 
         // 按当前可用宽度测量换行后的自然高度。快速切换时从屏幕上的高度接续。

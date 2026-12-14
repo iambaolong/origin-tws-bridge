@@ -16,8 +16,8 @@ android {
         applicationId 'io.github.lomglong8888.origintwsbridge'
         minSdk 31
         targetSdk 36
-        versionCode 46
-        versionName '2.0.2'
+        versionCode 47
+        versionName '2.0.3'
     }
 
     signingConfigs {
