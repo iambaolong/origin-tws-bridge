@@ -61,7 +61,7 @@ final class HookEngine {
     private static volatile SppBattery latestSppBattery;
 
     record SppBattery(String address, int left, int right, int lastConfirmedCase,
-                      long caseConfirmedAt) {
+                      long caseConfirmedAt, long receivedAt) {
         int caseForPopup(long requestedAt) {
             return caseConfirmedAt >= requestedAt ? lastConfirmedCase : -1;
         }
@@ -287,7 +287,7 @@ final class HookEngine {
         lastPopupAddress = address;
         lastPopupTime = now;
         showPopup(address, name, battery);
-        if (isSamsungBuds(name)) {
+        if (PopupView.isSamsungBuds(name)) {
             log("spp", "检测到三星耳机，开始读取左右/盒电量");
             SamsungBudsLink.start(device);
         }
@@ -304,19 +304,11 @@ final class HookEngine {
         boolean confirmed = inCase && box >= 0;
         latestSppBattery = new SppBattery(address, left, right,
                 confirmed ? box : previous == null ? -1 : previous.lastConfirmedCase(),
-                confirmed ? receivedAt : previous == null ? 0L : previous.caseConfirmedAt());
+                confirmed ? receivedAt : previous == null ? 0L : previous.caseConfirmedAt(), receivedAt);
         log("spp", "电量 L=" + left + " R=" + right + " Case=" + box
                 + (inCase ? "（在盒）" : "（离盒）")
                 + (confirmed ? " · 已确认盒电量" : " · 未确认新盒电量"));
         PopupView.updateBatteries(address);
-    }
-
-    private static boolean isSamsungBuds(String name) {
-        if (name == null) {
-            return false;
-        }
-        String lower = name.toLowerCase(Locale.US);
-        return lower.contains("galaxy buds") || lower.contains("samsung");
     }
 
     /** 由蓝牙进程按设备配置展示弹窗；电量未知时先占位，收到广播后刷新。 */

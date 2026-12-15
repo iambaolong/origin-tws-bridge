@@ -87,9 +87,9 @@ final class PopupView {
     private static String currentAddress;
     private static long currentRequestTime;
     private static int singleBatterySizeSp;
-    private static int compactBatterySizeSp;
     private static boolean multiBatteryShown;
-    private static String pendingBatteryText;
+    private static boolean waitingForBuds;
+    private static int fallbackLevel;
     private static boolean bottomStyle;
     /** 已解码的弹窗图片，避免每次弹窗都在主线程重新解码。 */
     private static final Map<String, Bitmap> ICON_CACHE = new HashMap<>();
@@ -200,6 +200,10 @@ final class PopupView {
                     || !address.equalsIgnoreCase(currentAddress)) {
                 return;
             }
+            if (waitingForBuds) {
+                fallbackLevel = level;
+                return;
+            }
             batteryView.setTextSize(TypedValue.COMPLEX_UNIT_SP, singleBatterySizeSp);
             batteryView.setText(level + "%");
             refreshBatteryIcon(level);
@@ -219,50 +223,58 @@ final class PopupView {
         });
     }
 
+    static boolean isSamsungBuds(String name) {
+        if (name == null) {
+            return false;
+        }
+        String lower = name.toLowerCase(java.util.Locale.US);
+        return lower.contains("galaxy buds") || lower.contains("samsung");
+    }
+
+    private static void setBudsText(TextView view, ImageView icon, boolean bottom, String values) {
+        if (icon != null) icon.setVisibility(View.GONE);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, bottom ? 16 : 12);
+        view.setText(values);
+    }
+
     private static void renderSppBattery() {
         HookEngine.SppBattery battery = HookEngine.sppBatteryFor(currentAddress);
-        if (battery == null) {
-            return;
-        }
+        if (dismissing || battery == null || battery.receivedAt() < currentRequestTime) return;
         int box = battery.caseForPopup(currentRequestTime);
-        if (battery.left() < 0 && battery.right() < 0 && box < 0) {
-            return;
-        }
+        if (battery.left() < 0 && battery.right() < 0 && box < 0) return;
+
         String values = formatBatteries(battery.left(), battery.right(), box, !bottomStyle);
-        if (dismissing) return;
-        if (multiBatteryShown) {
-            if (pendingBatteryText != null) pendingBatteryText = values;
-            else batteryView.setText(values);
-            return;
-        }
+        boolean first = !multiBatteryShown;
         multiBatteryShown = true;
+        waitingForBuds = false;
         TextView view = batteryView;
-        View card = currentView;
-        view.animate().cancel();
-        pendingBatteryText = values;
-        // 先淡出单值，再换成三值并淡入，卡片轻微展开承接新增内容。
-        view.animate().alpha(0f).translationY(dp(view.getContext(), 4)).setDuration(90)
-                .withEndAction(() -> {
-                    if (view != batteryView || card != currentView || dismissing) return;
-                    if (batteryIconView != null) batteryIconView.setVisibility(View.GONE);
-                    view.setTextSize(TypedValue.COMPLEX_UNIT_SP, compactBatterySizeSp);
-                    view.setText(pendingBatteryText);
-                    pendingBatteryText = null;
-                    view.setAlpha(0f);
-                    view.setTranslationY(dp(view.getContext(), -4));
-                    card.setPivotY(bottomStyle ? card.getHeight() : 0f);
-                    card.setScaleY(0.96f);
-                    view.animate().alpha(1f).translationY(0f).setDuration(190)
-                            .setInterpolator(new DecelerateInterpolator(1.4f)).start();
-                    card.animate().scaleY(1f).setDuration(220)
-                            .setInterpolator(new DecelerateInterpolator(1.4f)).start();
-                    if (windowManager != null && currentWindow != null && currentParams != null) {
-                        currentWindow.post(() -> {
-                            try { windowManager.updateViewLayout(currentWindow, currentParams); }
-                            catch (Throwable ignored) {}
-                        });
-                    }
-                }).start();
+        if (TextUtils.equals(view.getText(), values)) return;
+        boolean layoutChanged = first || (values.contains("盒") != view.getText().toString().contains("盒"));
+        setBudsText(view, batteryIconView, bottomStyle, values);
+        // 首帧直接使用已有读数，后续仅在电量项目变化时淡入。
+        if (layoutChanged && view.isLaidOut()) {
+            view.animate().cancel();
+            view.setScaleX(1f);
+            view.setScaleY(1f);
+            view.setAlpha(0f);
+            view.setTranslationY(dp(view.getContext(), 4));
+            view.animate().alpha(1f).translationY(0f).setDuration(190)
+                    .setInterpolator(new DecelerateInterpolator(1.4f)).start();
+        }
+    }
+
+    private static void awaitBudsBattery(TextView view, int level) {
+        waitingForBuds = true;
+        fallbackLevel = level;
+        setBudsText(view, batteryIconView, bottomStyle, formatBatteries(-1, -1, -1, !bottomStyle));
+        // 三星设备未返回分耳数据时，回退到系统最近一次上报的电量。
+        popup().postDelayed(() -> {
+            if (view != batteryView || !waitingForBuds || dismissing) return;
+            waitingForBuds = false;
+            view.setTextSize(TypedValue.COMPLEX_UNIT_SP, singleBatterySizeSp);
+            view.setText(pct(fallbackLevel));
+            refreshBatteryIcon(fallbackLevel);
+        }, 1500);
     }
 
     private static String formatBatteries(int left, int right, int box, boolean twoLines) {
@@ -296,7 +308,7 @@ final class PopupView {
     }
 
     // 预览只在编辑窗口上方展示，不接触蓝牙进程的电量和弹窗状态。
-    static void preview(Dialog editor, String name, Bitmap icon) {
+    static void preview(Dialog editor, String name, Bitmap icon, boolean buds) {
         Context context = editor.getContext();
         View anchor = editor.getWindow().getDecorView();
         anchor.getWindowInsetsController().hide(android.view.WindowInsets.Type.ime());
@@ -336,6 +348,9 @@ final class PopupView {
         int sampleBattery = 85;
         for (boolean bottom : new boolean[]{false, true}) {
             CardContent content = buildCard(context, name, sampleBattery, icon, iconSize(context), bottom);
+            if (buds) {
+                setBudsText(content.level, content.icon, bottom, formatBatteries(85, 90, 75, !bottom));
+            }
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                     content.params.width, FrameLayout.LayoutParams.WRAP_CONTENT, content.params.gravity);
             if (bottom) {
@@ -548,7 +563,6 @@ final class PopupView {
         String displayName = TextUtils.isEmpty(nameOverride) ? fallbackName : nameOverride;
         boolean bottom = style == DiagStore.STYLE_BOTTOM;
         singleBatterySizeSp = bottom ? 20 : 16;
-        compactBatterySizeSp = bottom ? 16 : 12;
 
         CardContent content = buildCard(context, displayName, battery, icon, iconPx, bottom);
         LinearLayout card = content.card;
@@ -567,7 +581,11 @@ final class PopupView {
         multiBatteryShown = false;
 
         currentRequestTime = requestedAt;
+        waitingForBuds = false;
         renderSppBattery();
+        if (!multiBatteryShown && isSamsungBuds(fallbackName)) {
+            awaitBudsBattery(levelView, battery);
+        }
 
         currentWindow = card;
         if (bottom) {

@@ -406,7 +406,8 @@ public class MainActivity extends BridgeActivity {
             File source = pendingImage != null ? pendingImage : file;
             Bitmap icon = pendingImageRemoved || !source.exists()
                     ? null : decodeImage(source, PopupView.iconSize(this));
-            PopupView.preview(dialog, draft.isEmpty() ? fallbackName : draft, icon);
+            PopupView.preview(dialog, draft.isEmpty() ? fallbackName : draft, icon,
+                    PopupView.isSamsungBuds(fallbackName));
         });
         preview.setTooltipText("同时预览顶部和底部弹窗，不保存");
         actions.addView(save, weighted());
