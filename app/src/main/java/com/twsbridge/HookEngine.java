@@ -162,7 +162,8 @@ final class HookEngine {
     private static synchronized void initContext(Context ctx) {
         if (appContext == null) {
             appContext = ctx.getApplicationContext();
-            String info = "设备：" + Build.MANUFACTURER + " " + Build.MODEL
+            String info = "蓝牙进程模块版本：" + BuildConfig.VERSION_NAME
+                    + "\n设备：" + Build.MANUFACTURER + " " + Build.MODEL
                     + " / Android " + Build.VERSION.RELEASE + " (" + Build.VERSION.SDK_INT + ")";
             log("hook", "上下文就绪，" + info);
             heartbeat(info);

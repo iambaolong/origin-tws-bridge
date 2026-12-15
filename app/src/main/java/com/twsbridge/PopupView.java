@@ -25,8 +25,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
-import android.text.Layout;
-import android.text.TextPaint;
 import android.text.TextUtils;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -235,8 +233,25 @@ final class PopupView {
         final String value;
         int opacity = 255;
 
-        BatteryValue(String value) {
-            this.value = value;
+        BatteryValue(View owner, int level) {
+            value = level >= 0 && level <= 100 ? level + "%" : "--";
+            if (owner.isLaidOut() && level >= 0) {
+                opacity = 0;
+                ValueAnimator fade = ValueAnimator.ofInt(0, 255);
+                fade.setDuration(190);
+                fade.addUpdateListener(frame -> {
+                    opacity = (int) frame.getAnimatedValue();
+                    owner.invalidate();
+                });
+                fade.start();
+            }
+        }
+
+        void drawCentered(Canvas canvas, Paint paint, float center, float baseline) {
+            int alpha = paint.getAlpha();
+            paint.setAlpha(alpha * opacity / 255);
+            canvas.drawText(value, center - paint.measureText(value) / 2, baseline, paint);
+            paint.setAlpha(alpha);
         }
 
         @Override
@@ -248,11 +263,7 @@ final class PopupView {
         @Override
         public void draw(Canvas canvas, CharSequence text, int start, int end, float x,
                          int top, int y, int bottom, Paint paint) {
-            int alpha = paint.getAlpha();
-            paint.setAlpha(alpha * opacity / 255);
-            canvas.drawText(value, x + (paint.measureText("100%") - paint.measureText(value)) / 2,
-                    y, paint);
-            paint.setAlpha(alpha);
+            drawCentered(canvas, paint, x + paint.measureText("100%") / 2, y);
         }
     }
 
@@ -263,11 +274,7 @@ final class PopupView {
             view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
             setBatteryRow(view, new String[]{"左 ", "  右 ", "  盒 "}, left, right, box);
         } else {
-            TopBatteryBadge badge = (TopBatteryBadge) view.getParent();
-            setBatteryRow(view, new String[]{"左 ", "  右 "}, left, right);
-            setBatteryRow(badge.caseRow, new String[]{"盒 "}, box);
-            badge.caseRow.setVisibility(View.VISIBLE);
-            badge.requestLayout();
+            ((TopBatteryBadge) view.getParent()).showReadings(left, right, box);
         }
     }
 
@@ -283,67 +290,101 @@ final class PopupView {
             if (previous.length == levels.length && previous[i].value.equals(value)) {
                 span = previous[i];
             } else {
-                span = new BatteryValue(value);
-                if (view.isLaidOut() && levels[i] >= 0) {
-                    span.opacity = 0;
-                    ValueAnimator fade = ValueAnimator.ofInt(0, 255);
-                    fade.setDuration(190);
-                    fade.addUpdateListener(frame -> {
-                        span.opacity = (int) frame.getAnimatedValue();
-                        view.invalidate();
-                    });
-                    fade.start();
-                }
+                span = new BatteryValue(view, levels[i]);
             }
             text.append(value, span, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         if (!TextUtils.equals(old, text)) view.setText(text);
     }
 
-    // 预览和真实弹窗共用两行布局。收到第一条分耳读数后才显示充电盒行。
-    private static final class TopBatteryBadge extends LinearLayout {
-        final TextView ears;
-        final TextView caseRow;
-        final int maxWidth;
+    // 单电量和等待提示用普通文本。分项读数直接绘制，左右耳共享一条基线。
+    private static final class TopBatteryBadge extends FrameLayout {
+        private final TextView single;
+        private final int maxWidth;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint.FontMetrics metrics = new Paint.FontMetrics();
+        private final int[] levels = {-2, -2, -2};
+        private final BatteryValue[] readings = new BatteryValue[3];
+        private float rowStep;
+        private float labelWidth;
+        private float valueWidth;
+        private float gap;
 
         TopBatteryBadge(Context context, TextView level, int background, int limit) {
             super(context);
-            setOrientation(VERTICAL);
-            setGravity(Gravity.CENTER);
+            single = level;
+            maxWidth = limit;
+            paint.setColor(level.getCurrentTextColor());
+            paint.setTypeface(level.getTypeface());
             setBackground(cardBackground(context, background, 20));
             setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8));
-            maxWidth = limit;
-            ears = level;
-            caseRow = new TextView(context);
-            caseRow.setTextColor(level.getCurrentTextColor());
-            caseRow.setTypeface(level.getTypeface());
-            caseRow.setVisibility(GONE);
-            for (TextView row : new TextView[]{ears, caseRow}) {
-                row.setSingleLine(true);
-                row.setGravity(Gravity.CENTER);
-                addView(row, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT,
-                        LayoutParams.WRAP_CONTENT));
+            setWillNotDraw(false);
+            addView(single, new FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT,
+                    LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        }
+
+        void showReadings(int left, int right, int box) {
+            int[] next = {left, right, box};
+            for (int i = 0; i < next.length; i++) {
+                if (readings[i] == null || next[i] != levels[i]) {
+                    readings[i] = new BatteryValue(this, next[i]);
+                    levels[i] = next[i];
+                }
             }
+            if (single.getVisibility() != GONE) {
+                single.setVisibility(GONE);
+                requestLayout();
+            }
+            setContentDescription("左耳 " + readings[0].value + "，右耳 " + readings[1].value
+                    + "，充电盒 " + readings[2].value);
+            invalidate();
         }
 
         @Override
         protected void onMeasure(int widthSpec, int heightSpec) {
             int width = MeasureSpec.getMode(widthSpec) == MeasureSpec.UNSPECIFIED
                     ? maxWidth : Math.min(maxWidth, MeasureSpec.getSize(widthSpec));
-            if (caseRow.getVisibility() == VISIBLE) {
-                int available = width - getPaddingLeft() - getPaddingRight() - dp(getContext(), 2);
-                TextPaint paint = new TextPaint(ears.getPaint());
-                float size = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12,
-                        getResources().getDisplayMetrics());
-                paint.setTextSize(size);
-                while (size > 1f && Layout.getDesiredWidth(ears.getText(), paint) > available) {
-                    size = Math.max(1f, size - 1f);
-                    paint.setTextSize(size);
-                }
-                ears.setTextSize(TypedValue.COMPLEX_UNIT_PX, size);
-                caseRow.setTextSize(TypedValue.COMPLEX_UNIT_PX, size);
+            if (readings[0] == null) {
+                super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), heightSpec);
+                return;
             }
-            super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), heightSpec);
+            int padding = getPaddingLeft() + getPaddingRight();
+            float size = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12,
+                    getResources().getDisplayMetrics());
+            float lineWidth;
+            while (true) {
+                paint.setTextSize(size);
+                labelWidth = Math.max(paint.measureText("左 "), Math.max(
+                        paint.measureText("右 "), paint.measureText("盒 ")));
+                valueWidth = paint.measureText("100%");
+                gap = size * 0.65f;
+                lineWidth = 2 * (labelWidth + valueWidth) + gap;
+                if (lineWidth <= width - padding || size <= 1f) break;
+                size = Math.max(1f, size - 1f);
+            }
+            paint.getFontMetrics(metrics);
+            rowStep = metrics.descent - metrics.ascent + dp(getContext(), 2);
+            int height = (int) Math.ceil(2 * rowStep) + getPaddingTop() + getPaddingBottom();
+            setMeasuredDimension(resolveSize((int) Math.ceil(lineWidth) + padding, widthSpec),
+                    resolveSize(height, heightSpec));
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (readings[0] == null) return;
+            float center = getWidth() / 2f;
+            float first = (getHeight() - rowStep - metrics.ascent - metrics.descent) / 2f;
+            float offset = (labelWidth + valueWidth + gap) / 2f;
+            drawItem(canvas, "左", readings[0], center - offset, first);
+            drawItem(canvas, "右", readings[1], center + offset, first);
+            drawItem(canvas, "盒", readings[2], center, first + rowStep);
+        }
+
+        private void drawItem(Canvas canvas, String label, BatteryValue value, float center, float y) {
+            float start = center - (labelWidth + paint.measureText(value.value)) / 2f;
+            canvas.drawText(label, start, y, paint);
+            value.drawCentered(canvas, paint, center + labelWidth / 2f, y);
         }
     }
 

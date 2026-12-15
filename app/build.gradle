@@ -12,12 +12,16 @@ android {
     namespace 'com.twsbridge'
     compileSdk 37
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId 'io.github.lomglong8888.origintwsbridge'
         minSdk 31
         targetSdk 37
-        versionCode 54
-        versionName '2.0.10'
+        versionCode 55
+        versionName '2.0.11'
     }
 
     signingConfigs {
