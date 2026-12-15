@@ -89,6 +89,7 @@ final class PopupView {
     private static int singleBatterySizeSp;
     private static int compactBatterySizeSp;
     private static boolean multiBatteryShown;
+    private static String pendingBatteryText;
     private static boolean bottomStyle;
     /** 已解码的弹窗图片，避免每次弹窗都在主线程重新解码。 */
     private static final Map<String, Bitmap> ICON_CACHE = new HashMap<>();
@@ -227,12 +228,41 @@ final class PopupView {
         if (battery.left() < 0 && battery.right() < 0 && box < 0) {
             return;
         }
-        multiBatteryShown = true;
-        if (batteryIconView != null) {
-            batteryIconView.setVisibility(View.GONE);
+        String values = formatBatteries(battery.left(), battery.right(), box, !bottomStyle);
+        if (dismissing) return;
+        if (multiBatteryShown) {
+            if (pendingBatteryText != null) pendingBatteryText = values;
+            else batteryView.setText(values);
+            return;
         }
-        batteryView.setTextSize(TypedValue.COMPLEX_UNIT_SP, compactBatterySizeSp);
-        batteryView.setText(formatBatteries(battery.left(), battery.right(), box, !bottomStyle));
+        multiBatteryShown = true;
+        TextView view = batteryView;
+        View card = currentView;
+        view.animate().cancel();
+        pendingBatteryText = values;
+        // 先淡出单值，再换成三值并淡入，卡片轻微展开承接新增内容。
+        view.animate().alpha(0f).translationY(dp(view.getContext(), 4)).setDuration(90)
+                .withEndAction(() -> {
+                    if (view != batteryView || card != currentView || dismissing) return;
+                    if (batteryIconView != null) batteryIconView.setVisibility(View.GONE);
+                    view.setTextSize(TypedValue.COMPLEX_UNIT_SP, compactBatterySizeSp);
+                    view.setText(pendingBatteryText);
+                    pendingBatteryText = null;
+                    view.setAlpha(0f);
+                    view.setTranslationY(dp(view.getContext(), -4));
+                    card.setPivotY(bottomStyle ? card.getHeight() : 0f);
+                    card.setScaleY(0.96f);
+                    view.animate().alpha(1f).translationY(0f).setDuration(190)
+                            .setInterpolator(new DecelerateInterpolator(1.4f)).start();
+                    card.animate().scaleY(1f).setDuration(220)
+                            .setInterpolator(new DecelerateInterpolator(1.4f)).start();
+                    if (windowManager != null && currentWindow != null && currentParams != null) {
+                        currentWindow.post(() -> {
+                            try { windowManager.updateViewLayout(currentWindow, currentParams); }
+                            catch (Throwable ignored) {}
+                        });
+                    }
+                }).start();
     }
 
     private static String formatBatteries(int left, int right, int box, boolean twoLines) {

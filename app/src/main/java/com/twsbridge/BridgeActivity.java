@@ -40,7 +40,7 @@ abstract class BridgeActivity extends AppCompatActivity {
     final View screenWithToolbar(MaterialToolbar toolbar, View page, int overlap, int maxWidth) {
         LinearLayout screen = column();
         screen.setBackgroundColor(tone(colorSurface));
-        toolbar.setTitleTextAppearance(this, TextAppearance_Material3_TitleLarge);
+        toolbar.setTitleTextAppearance(this, R.style.BridgeToolbarTitle);
         toolbar.setTitleTextColor(tone(colorOnPrimaryContainer));
         toolbar.setNavigationIconTint(tone(colorOnPrimaryContainer));
         toolbar.setBackgroundResource(R.drawable.toolbar_background);
