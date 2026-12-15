@@ -211,7 +211,7 @@ final class PopupView {
         });
     }
 
-    /** 三星 SPP 解析出的左/右/盒三值电量，收到后替换单值显示。 */
+    /** 收到三星 SPP 数据后，刷新当前设备的分项电量。 */
     static void updateBatteries(String address) {
         popup().post(() -> {
             if (batteryView != null && currentView != null && address.equals(currentAddress)) {
@@ -292,8 +292,10 @@ final class PopupView {
         HookEngine.SppBattery battery = HookEngine.sppBatteryFor(currentAddress);
         if (!multiBatteryShown || dismissing || battery == null
                 || battery.receivedAt() < currentRequestTime) return;
-        setBudsText(batteryView, batteryIconView, bottomStyle, battery.left(), battery.right(),
-                battery.caseForPopup(currentRequestTime));
+        int box = battery.caseForPopup(currentRequestTime);
+        // 全部无效的报文不触发切换，也不清空已经显示的读数。
+        if (battery.left() < 0 && battery.right() < 0 && box < 0) return;
+        setBudsText(batteryView, batteryIconView, bottomStyle, battery.left(), battery.right(), box);
     }
 
     static int iconSize(Context context) {
@@ -588,7 +590,9 @@ final class PopupView {
         multiBatteryShown = isSamsungBuds(fallbackName);
         currentRequestTime = requestedAt;
         if (multiBatteryShown) {
-            setBudsText(levelView, batteryIcon, bottom, -1, -1, -1);
+            if (batteryIcon != null) batteryIcon.setVisibility(View.GONE);
+            levelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, bottom ? 16 : 12);
+            levelView.setText("电量 --");
             renderSppBattery();
         }
 
