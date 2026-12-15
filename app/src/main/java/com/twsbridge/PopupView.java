@@ -25,6 +25,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.text.Layout;
+import android.text.TextPaint;
 import android.text.TextUtils;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -257,7 +259,7 @@ final class PopupView {
     private static void setBudsText(TextView view, ImageView icon, boolean bottom,
                                     int left, int right, int box) {
         if (icon != null) icon.setVisibility(View.GONE);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, bottom ? 16 : 12);
+        if (bottom) view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         CharSequence old = view.getText();
         BatteryValue[] previous = old instanceof Spanned spans
                 ? spans.getSpans(0, old.length(), BatteryValue.class) : new BatteryValue[0];
@@ -285,7 +287,31 @@ final class PopupView {
             }
             text.append(value, span, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
+        if (!bottom && previous.length == 0) fitBudsBadge(view, text);
         if (!TextUtils.equals(old, text)) view.setText(text);
+    }
+
+    private static void fitBudsBadge(TextView view, CharSequence text) {
+        // 按包含固定宽度电量占位的整行测量，留出取整余量，避免右耳另起一行。
+        Context context = view.getContext();
+        int padding = view.getPaddingLeft() + view.getPaddingRight();
+        int limit = view.getMaxWidth() - padding;
+        TextPaint paint = new TextPaint(view.getPaint());
+        float size = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12,
+                context.getResources().getDisplayMetrics());
+        int width;
+        while (true) {
+            paint.setTextSize(size);
+            width = (int) Math.ceil(Layout.getDesiredWidth(text, paint)) + dp(context, 2);
+            if (width <= limit || size <= 1f) break;
+            size = Math.max(1f, size - 1f);
+        }
+        view.setTextSize(TypedValue.COMPLEX_UNIT_PX, size);
+        view.setWidth(width + padding);
+        view.setGravity(Gravity.CENTER);
+        view.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        view.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);
+        view.setMaxLines(2);
     }
 
     private static void renderSppBattery() {
