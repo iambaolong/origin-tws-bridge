@@ -259,18 +259,28 @@ final class PopupView {
     private static void setBudsText(TextView view, ImageView icon, boolean bottom,
                                     int left, int right, int box) {
         if (icon != null) icon.setVisibility(View.GONE);
-        if (bottom) view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        if (bottom) {
+            view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            setBatteryRow(view, new String[]{"左 ", "  右 ", "  盒 "}, left, right, box);
+        } else {
+            TopBatteryBadge badge = (TopBatteryBadge) view.getParent();
+            setBatteryRow(view, new String[]{"左 ", "  右 "}, left, right);
+            setBatteryRow(badge.caseRow, new String[]{"盒 "}, box);
+            badge.caseRow.setVisibility(View.VISIBLE);
+            badge.requestLayout();
+        }
+    }
+
+    private static void setBatteryRow(TextView view, String[] labels, int... levels) {
         CharSequence old = view.getText();
         BatteryValue[] previous = old instanceof Spanned spans
                 ? spans.getSpans(0, old.length(), BatteryValue.class) : new BatteryValue[0];
         SpannableStringBuilder text = new SpannableStringBuilder();
-        String[] labels = {"左 ", "  右 ", bottom ? "  盒 " : "\n盒 "};
-        int[] levels = {left, right, box};
         for (int i = 0; i < levels.length; i++) {
             text.append(labels[i]);
             String value = levels[i] >= 0 && levels[i] <= 100 ? levels[i] + "%" : "--";
             BatteryValue span;
-            if (previous.length == 3 && previous[i].value.equals(value)) {
+            if (previous.length == levels.length && previous[i].value.equals(value)) {
                 span = previous[i];
             } else {
                 span = new BatteryValue(value);
@@ -287,31 +297,54 @@ final class PopupView {
             }
             text.append(value, span, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        if (!bottom && previous.length == 0) fitBudsBadge(view, text);
         if (!TextUtils.equals(old, text)) view.setText(text);
     }
 
-    private static void fitBudsBadge(TextView view, CharSequence text) {
-        // 按包含固定宽度电量占位的整行测量，留出取整余量，避免右耳另起一行。
-        Context context = view.getContext();
-        int padding = view.getPaddingLeft() + view.getPaddingRight();
-        int limit = view.getMaxWidth() - padding;
-        TextPaint paint = new TextPaint(view.getPaint());
-        float size = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12,
-                context.getResources().getDisplayMetrics());
-        int width;
-        while (true) {
-            paint.setTextSize(size);
-            width = (int) Math.ceil(Layout.getDesiredWidth(text, paint)) + dp(context, 2);
-            if (width <= limit || size <= 1f) break;
-            size = Math.max(1f, size - 1f);
+    // 预览和真实弹窗共用两行布局。收到第一条分耳读数后才显示充电盒行。
+    private static final class TopBatteryBadge extends LinearLayout {
+        final TextView ears;
+        final TextView caseRow;
+        final int maxWidth;
+
+        TopBatteryBadge(Context context, TextView level, int background, int limit) {
+            super(context);
+            setOrientation(VERTICAL);
+            setGravity(Gravity.CENTER);
+            setBackground(cardBackground(context, background, 20));
+            setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8));
+            maxWidth = limit;
+            ears = level;
+            caseRow = new TextView(context);
+            caseRow.setTextColor(level.getCurrentTextColor());
+            caseRow.setTypeface(level.getTypeface());
+            caseRow.setVisibility(GONE);
+            for (TextView row : new TextView[]{ears, caseRow}) {
+                row.setSingleLine(true);
+                row.setGravity(Gravity.CENTER);
+                addView(row, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT,
+                        LayoutParams.WRAP_CONTENT));
+            }
         }
-        view.setTextSize(TypedValue.COMPLEX_UNIT_PX, size);
-        view.setWidth(width + padding);
-        view.setGravity(Gravity.CENTER);
-        view.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
-        view.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);
-        view.setMaxLines(2);
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            int width = MeasureSpec.getMode(widthSpec) == MeasureSpec.UNSPECIFIED
+                    ? maxWidth : Math.min(maxWidth, MeasureSpec.getSize(widthSpec));
+            if (caseRow.getVisibility() == VISIBLE) {
+                int available = width - getPaddingLeft() - getPaddingRight() - dp(getContext(), 2);
+                TextPaint paint = new TextPaint(ears.getPaint());
+                float size = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12,
+                        getResources().getDisplayMetrics());
+                paint.setTextSize(size);
+                while (size > 1f && Layout.getDesiredWidth(ears.getText(), paint) > available) {
+                    size = Math.max(1f, size - 1f);
+                    paint.setTextSize(size);
+                }
+                ears.setTextSize(TypedValue.COMPLEX_UNIT_PX, size);
+                caseRow.setTextSize(TypedValue.COMPLEX_UNIT_PX, size);
+            }
+            super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), heightSpec);
+        }
     }
 
     private static void renderSppBattery() {
@@ -560,13 +593,12 @@ final class PopupView {
             levelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
             levelView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             levelView.setGravity(Gravity.CENTER);
-            levelView.setBackground(cardBackground(context, containerColor, 20));
-            levelView.setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8));
-            levelView.setMaxWidth(Math.min(dp(context, 184), screenWidth / 2));
+            TopBatteryBadge topBattery = new TopBatteryBadge(context, levelView,
+                    containerColor, Math.min(dp(context, 184), screenWidth / 2));
             LinearLayout.LayoutParams badge = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             badge.setMarginStart(dp(context, 12));
-            card.addView(levelView, badge);
+            card.addView(topBattery, badge);
 
             lp = new WindowManager.LayoutParams(
                     Math.min(dp(context, 360), screenWidth - dp(context, 32)),
